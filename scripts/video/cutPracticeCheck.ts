@@ -8,7 +8,8 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildTrackIndex, findClipInTrack, fingerprint, FINGERPRINT_SAMPLE_RATE, type ClipMatch, type TrackIndex } from "../../src/lib/audio/fingerprint";
+import { buildTrackIndex, findClipInTrack, fingerprint, FINGERPRINT_SAMPLE_RATE, type ClipMatch } from "../../src/lib/audio/fingerprint";
+import { findSpeechInTrack } from "../../src/lib/audio/findSpeech";
 import {
   checkCutPractice,
   type CutLineObservation,
@@ -25,8 +26,6 @@ import { readZipEntries } from "./unzip";
 
 /** 支給素材ZIP内の録ったままの声（フォルダ名の文字化けに備え、ファイル名だけで判定する） */
 const RAW_VOICE_PATTERN = /(^|\/)S(\d{2})_収録\.wav$/;
-/** 一致とみなすのに届かなくても、ほぼ全体が合っていれば入っているとみなすカバー率 */
-const NEAR_MISS_OPTIONS = { maxMatches: 1, minScore: 0.12, minCoverage: 0.85 } as const;
 /** これより短い消す声は、手がかりが少なすぎるので探さない（秒） */
 const MIN_REMNANT_SEC = 0.25;
 /** 消す声を探すときの一致の下限（ふつうの 0.25 より厳しくする。別の人の似た声を拾わないように） */
@@ -64,11 +63,6 @@ function median(xs: number[]): number | null {
   return s[Math.floor(s.length / 2)];
 }
 
-function find(clipPcm: Float32Array, index: TrackIndex): { match: ClipMatch | null; durationSec: number } {
-  const fp = fingerprint(clipPcm);
-  const match = findClipInTrack(fp, index, { maxMatches: 1 })[0] ?? findClipInTrack(fp, index, NEAR_MISS_OPTIONS)[0] ?? null;
-  return { match, durationSec: fp.durationSec };
-}
 
 /** ZIP から録ったままの声を取り出し、場面番号 → 8kHz の音 を返す */
 function loadRawVoices(assetsZip: Buffer, workdir: string): Map<number, Float32Array> {
@@ -102,16 +96,23 @@ export async function runCutPracticeCheck(input: CutPracticeCheckInput): Promise
     const pcm = raw.get(scene.no);
     if (!pcm) throw new Error(`支給素材に場面${scene.no}の声がありません`);
     scene.kept.forEach((k, i) => {
-      const { match, durationSec } = find(slice(pcm, k.startSec, k.endSec), index);
-      const startSec = match?.startSec ?? null;
-      lines.push({ scene: scene.no, text: k.text, durationSec, startSec });
+      // セリフの中の文の間を詰めてあっても見つけられるよう、全体 → 区切りごと の順で探す（findSpeech.ts）
+      const speech = slice(pcm, k.startSec, k.endSec);
+      const durationSec = speech.length / FINGERPRINT_SAMPLE_RATE;
+      const found = findSpeechInTrack(speech, index);
+      const startSec = found?.startSec ?? null;
+      const endSec = found?.endSec ?? null;
+      const match: ClipMatch | null = found
+        ? { startSec: found.startSec, score: found.foundRatio, coverage: found.foundRatio, matchedHashes: 0 }
+        : null;
+      lines.push({ scene: scene.no, text: k.text, durationSec, startSec, endSec, missingPartSec: found?.longestMissingSec ?? 0 });
       // 字幕の照合用の名前（S01_02_ミナ先生.wav の形にすると、利用者への文で「S01_02（ミナ先生）」と出る）
       const name = `S${pad2(scene.no)}_${pad2(i + 1)}_${k.speakerJa}.wav`;
       voices.push({ name, durationSec, inSample: null, inSubmission: match ? [match] : [], nearMiss: null });
       expectations.set(name, k.text);
       if (startSec !== null) {
         // もとの声にくらべた大きさ。録るときに下げた分（gainDb）を足しもどすと、そろえてあればどの場面も同じになる
-        const sub = rmsDb(slice(submission, startSec, startSec + durationSec));
+        const sub = rmsDb(slice(submission, startSec, endSec ?? startSec + durationSec));
         const orig = rmsDb(slice(pcm, k.startSec, k.endSec));
         if (sub !== null && orig !== null) {
           levelsByScene.set(scene.no, [...(levelsByScene.get(scene.no) ?? []), sub - orig + scene.gainDb]);

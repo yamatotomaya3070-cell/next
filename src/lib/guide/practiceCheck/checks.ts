@@ -56,7 +56,7 @@ export function checkExport(video: VideoInfo, frames: AudioFrames, key: Practice
         ? `ファイルが ${mb.toFixed(0)}MB あり、送れません（50MB まで）。［Bit Rate］を 600 にします`
         : sizeOkay
           ? `ファイルの大きさは ${mb.toFixed(1)}MB です`
-          : `ファイルが ${mb.toFixed(1)}MB あり、この長さにしては大きすぎます。［Rate Control］を「固定ビットレート」、［Bit Rate］を 600 にします`,
+          : `ファイルが ${mb.toFixed(1)}MB あり、この長さにしては大きすぎます。［Rate Control］を「固定ビットレート」、［Bit Rate］を 600 にします（Mac は［品質］を「制限」、600 Kb/s）`,
     },
     {
       ok: Math.abs(video.durationSec - key.durationSec) <= DURATION_TOLERANCE_SEC,

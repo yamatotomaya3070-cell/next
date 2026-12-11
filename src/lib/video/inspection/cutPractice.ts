@@ -19,7 +19,22 @@ export interface CutLineObservation {
   durationSec: number;
   /** 提出動画の中でこのセリフが始まる秒。見つからなければ null */
   startSec: number | null;
+  /**
+   * 提出動画の中でこのセリフが終わる秒。セリフの中の文の間を詰めてあると startSec + durationSec より手前になる。
+   * 分からなければ null / 省略（そのときは startSec + durationSec とみなす）
+   */
+  endSec?: number | null;
+  /** 見つかったセリフのうち、途中で続けて見つからなかった長さ（秒）。途中を切りすぎたかの手がかり */
+  missingPartSec?: number;
 }
+
+/**
+ * セリフの途中がこれ以上見つからなければ「一部を切りすぎたかもしれない」（秒）。
+ * 実測（2026-12-09 の提出）: 正しく切った提出では最大 1.5秒（区切り1つ分の見落とし）、途中を 4.5秒切ると 4.5秒
+ */
+export const PARTIAL_MISSING_SEC = 3.0;
+
+const lineEnd = (l: CutLineObservation & { startSec: number }): number => l.endSec ?? l.startSec + l.durationSec;
 
 export interface RemnantObservation {
   /** 「えー」などの言いよどみ、など */
@@ -65,8 +80,19 @@ export function checkCutLines(lines: CutLineObservation[]): CheckItem {
   const missing = lines.filter((l) => l.startSec === null);
   const sure = missing.filter((l) => l.durationSec > SHORT_VOICE_SEC);
   const expected = `台本のセリフ ${lines.length}本がすべて入っている`;
+  // 見つかったが、途中の一部が見つからないセリフ（途中を切りすぎたかもしれない）。決めきれないので職員確認にする
+  const partial = lines.filter((l) => l.startSec !== null && (l.missingPartSec ?? 0) >= PARTIAL_MISSING_SEC);
+  const partialText = partial.length
+    ? `一部が見つからないセリフ ${partial.length}本: ${listUp(partial.map((l) => `${lineName(l)}（${formatSec(l.startSec!)}あたり）`))}`
+    : "";
   if (missing.length === 0) {
-    return { key: "cut_lines", label: "セリフの欠け（切りすぎ）", status: "pass", expected, actual: `${lines.length}本すべてあります` };
+    return {
+      key: "cut_lines",
+      label: "セリフの欠け（切りすぎ）",
+      status: partial.length ? "unknown" : "pass",
+      expected,
+      actual: partial.length ? `${lines.length}本あります / ${partialText}` : `${lines.length}本すべてあります`,
+    };
   }
   const names = listUp(missing.map(lineName));
   return {
@@ -74,7 +100,7 @@ export function checkCutLines(lines: CutLineObservation[]): CheckItem {
     label: "セリフの欠け（切りすぎ）",
     status: sure.length > 0 ? "fail" : "unknown",
     expected,
-    actual: `見つからないセリフ ${missing.length}本: ${names}`,
+    actual: [`見つからないセリフ ${missing.length}本: ${names}`, partialText].filter(Boolean).join(" / "),
     message:
       sure.length > 0
         ? `台本のセリフが見つからない所があります（${names}）。必要な言葉まで切っていないか、聞いて確かめてください。`
@@ -126,10 +152,10 @@ export function checkGaps(lines: CutLineObservation[]): CheckItem {
   for (let i = 1; i < found.length; i++) {
     const prev = found[i - 1];
     const cur = found[i];
-    const gap = cur.startSec - (prev.startSec + prev.durationSec);
+    const gap = cur.startSec - lineEnd(prev);
     const sameScene = prev.scene === cur.scene;
     const [failAt, doubtAt] = sameScene ? [GAP_FAIL_SEC, GAP_DOUBT_SEC] : [SCENE_GAP_FAIL_SEC, SCENE_GAP_DOUBT_SEC];
-    const desc = `${formatSec(prev.startSec + prev.durationSec)}あたり（${gap.toFixed(1)}秒）`;
+    const desc = `${formatSec(lineEnd(prev))}あたり（${gap.toFixed(1)}秒）`;
     if (gap > failAt) fails.push(desc);
     else if (gap > doubtAt) doubts.push(desc);
   }

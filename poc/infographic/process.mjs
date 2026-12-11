@@ -1,5 +1,25 @@
 // visual_type = process （手順・ステップ）
 import { T, appear, easeOut, easePop, clamp, text, roundRect, boardBG } from './shared.mjs';
+import { estWidth } from './overlay.mjs';
+
+/** カードの中で見出しに使える幅（左右の余白を引いた分） */
+const TITLE_PAD = 24;
+const TITLE_SIZE = 32, TITLE_MIN = 22, TITLE_LINE_H = 1.2;
+
+/**
+ * 見出しをカードの幅に収める。1行で入らなければ「：」か真ん中で2行に分け、それでも入らなければ文字を小さくする
+ * （2026-12-09 の報告: 「ステップ4：情報に踊らされない」がカードからはみ出し、となりのカードの見出しと重なった）
+ */
+export function fitTitle(title, maxW) {
+  const s = String(title || '');
+  if (estWidth(s, TITLE_SIZE) <= maxW) return { lines: [s], size: TITLE_SIZE };
+  const colon = s.search(/[：:]/);
+  const cut = colon > 0 && colon < s.length - 1 ? colon + 1 : Math.ceil(s.length / 2);
+  const lines = [s.slice(0, cut), s.slice(cut)].map((x) => x.trim()).filter(Boolean);
+  let size = TITLE_SIZE;
+  while (size > TITLE_MIN && Math.max(...lines.map((l) => estWidth(l, size))) > maxW) size -= 2;
+  return { lines, size };
+}
 
 const W = 1280, H = 720;
 
@@ -34,9 +54,12 @@ export function buildProcessSVG(scene, t) {
       g.push(`<circle cx="${cx}" cy="${top + 72 + a.dy}" r="42" fill="${T.accent}"/>`);
       g.push(text(cx, top + 86 + a.dy, `${st.n}`, { anchor: 'middle', size: 46, weight: 800, fill: T.bg0 }));
       // タイトル・説明
-      g.push(text(cx, top + 160 + a.dy, st.title, { anchor: 'middle', size: 32, weight: 800, fill: T.ink }));
-      wrap(st.desc, 11).forEach((ln, k) =>
-        g.push(text(cx, top + 210 + k * 34 + a.dy, ln, { anchor: 'middle', size: 25, fill: T.sub })));
+      const tt = fitTitle(st.title, cardW - TITLE_PAD * 2);
+      const lh = Math.round(tt.size * TITLE_LINE_H);
+      tt.lines.forEach((ln, k) => g.push(text(cx, top + 160 + k * lh + a.dy, ln, { anchor: 'middle', size: tt.size, weight: 800, fill: T.ink })));
+      const descTop = top + 210 + (tt.lines.length - 1) * lh;
+      wrap(st.desc, 11).slice(0, tt.lines.length > 1 ? 2 : 3).forEach((ln, k) =>
+        g.push(text(cx, descTop + k * 34 + a.dy, ln, { anchor: 'middle', size: 25, fill: T.sub })));
       // チェック（少し遅れて）
       const ck = appear(t, rv.steps[i] + 0.4, 0.35);
       if (ck.o > 0) g.push(`<g opacity="${ck.o}"><circle cx="${x + cardW - 34}" cy="${top + 34 + a.dy}" r="18" fill="${T.good}"/><path d="M ${x + cardW - 42} ${top + 34 + a.dy} l 6 6 l 10 -12" stroke="${T.bg0}" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`);

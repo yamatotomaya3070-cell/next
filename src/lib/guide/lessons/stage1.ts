@@ -307,6 +307,8 @@ export const STAGE1: Lesson[] = [
             text: "下へスクロールして、①［Rate Control］を「固定ビットレート」に、②［Bit Rate］を「600」にする（送れる 50MB に収めるため）。数字の欄はダブルクリックして打ちかえ、Enter",
             image: { src: img("l15_bitrate"), alt: "Rate Control を固定ビットレート、Bit Rate を 600 にした画面", marks: [{ n: 1, label: "Rate Control" }, { n: 2, label: "Bit Rate" }] },
           },
+          // Mac の DaVinci は H.264 の書き出しに Mac の仕組みを使うので、画面がちがう（2026-12-09 の報告）
+          { text: "Mac のときは［Rate Control］がありません。代わりに［品質］を「制限」にして、右の欄を「600」Kb/s にする（画面の上の写真は Windows のものです）" },
           {
             text: "上へもどって①［オーディオ］のタブを開き、②［トラックのデータレート］を「128」にする",
             image: { src: img("l15_audio"), alt: "オーディオのタブと、トラックのデータレートの欄に赤い枠", marks: [{ n: 1, label: "オーディオ" }, { n: 2, label: "トラックのデータレート" }] },

@@ -22,6 +22,14 @@ describe("checkCutLines", () => {
   it("短いセリフだけが見つからないときは職員確認", () => {
     expect(checkCutLines([line(1, 5), line(2, null, 1.0)]).status).toBe("unknown");
   });
+  it("途中が3秒以上見つからないセリフがあれば、切りすぎかもしれないので職員確認", () => {
+    const item = checkCutLines([line(1, 5), { ...line(2, 9, 10), missingPartSec: 4.5 }]);
+    expect(item.status).toBe("unknown");
+    expect(item.actual).toContain("一部が見つからない");
+  });
+  it("途中の見落としが区切り1つ分（1.5秒）なら合格", () => {
+    expect(checkCutLines([line(1, 5), { ...line(2, 9, 10), missingPartSec: 1.5 }]).status).toBe("pass");
+  });
 });
 
 describe("checkCutOrder", () => {
@@ -56,6 +64,10 @@ describe("checkGaps", () => {
   it("場面の切りかえは長めの間を許す", () => {
     expect(checkGaps([line(1, 5), line(2, 10.5)]).status).toBe("unknown");
     expect(checkGaps([line(1, 5), line(2, 9)]).status).toBe("pass");
+  });
+  it("セリフの中の文の間を詰めてあれば、実際の終わり（endSec）から間を測る", () => {
+    // もとは10秒のセリフだが、文の間を詰めて 5〜12秒に入っている。次は 13秒から → 間 1秒
+    expect(checkGaps([{ ...line(1, 5, 10), endSec: 12 }, line(1, 13)]).status).toBe("pass");
   });
   it("ふつうの間なら合格", () => {
     expect(checkGaps([line(1, 5), line(1, 8.3)]).status).toBe("pass");

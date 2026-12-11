@@ -6,6 +6,7 @@ import { requireProfile, createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createAiReview } from "@/lib/review/createAiReview";
 import { isInspectableTask } from "@/lib/review/inspectionTarget";
+import { dispatchInspection } from "@/lib/review/dispatchInspection";
 import { parseSelfCheck } from "@/lib/review/parseSelfCheck";
 import { describeMessagesError } from "@/lib/messages/errors";
 import type { ProgressEvent } from "@/lib/types";
@@ -152,6 +153,8 @@ export async function submitWork(
         status: "pending",
       });
       if (insErr) throw insErr;
+      // 定期実行を待たずに、すぐ検品を始める（返事を待たせないよう、提出の返事のあとで）
+      after(() => dispatchInspection());
     } else {
       // 見本も正解データも無い案件（実案件の配布など）は自動照合ができない。
       // 職員が /staff/reviews で目視レビューする運用になるため、無言で飛ばさずに記録する。

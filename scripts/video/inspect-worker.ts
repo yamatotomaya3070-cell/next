@@ -35,6 +35,7 @@ import { readZipEntries } from "./unzip";
 import { getTemplateConfig, VIDEO_TEMPLATE_TYPES } from "../../src/lib/video/templates";
 import { compareProbeToAnswer } from "../../src/lib/video/inspection/compare";
 import { compareProbeToSample } from "../../src/lib/video/inspection/compareSample";
+import { checkFileName } from "../../src/lib/video/inspection/fileName";
 import { computeAutoScore } from "../../src/lib/video/inspection/score";
 import { loadInspectionTarget, type InspectionTarget } from "../../src/lib/review/inspectionTarget";
 import { applyInspectionResult } from "../../src/lib/review/applyInspection";
@@ -317,7 +318,7 @@ async function processJob(job: InspectionRow): Promise<void> {
       target.kind === "template"
         ? compareWithTemplate(probeResult, target.answerData)
         : target.kind === "cut_practice"
-          ? await compareWithCutPractice(submissionLocal, probeResult, target, workdir)
+          ? [checkFileName(fileName), ...(await compareWithCutPractice(submissionLocal, probeResult, target, workdir))]
           : await compareWithSample(submissionLocal, probeResult, target, workdir);
     const checkResult: CheckResult = { checks, autoScore: computeAutoScore(checks) };
 

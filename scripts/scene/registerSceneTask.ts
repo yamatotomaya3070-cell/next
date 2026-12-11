@@ -205,3 +205,51 @@ export async function updateSceneTask(
   }
   return { taskId, artifacts: { sample_video: sample.media_url, assets_zip: assets.media_url } };
 }
+
+/**
+ * すでに登録してあるカット練習の案件の、完成見本・支給素材・答え・依頼書・台本・チェックリストを、
+ * 作り直したパッケージで置き換える。案件ID・割り当て・提出の記録はそのまま残す。
+ */
+export async function updateRawSceneTask(
+  sb: SupabaseClient,
+  opts: { pkgDir: string; taskId: string },
+): Promise<RegisterResult> {
+  const { pkgDir, taskId } = opts;
+  const check = verifyRawPackage(pkgDir);
+  console.log(`  関門OK: 収録 ${check.scenes}本・計${check.rawSec}秒 / 消す所 ${check.cuts}か所`);
+  const P = JSON.parse(readFileSync(`${pkgDir}/app_task.json`, "utf8")) as RawAppTask;
+  const base = `${RAW_STORAGE_PREFIX}/${taskId}`;
+  const zipFile = `${pkgDir}/支給素材一式.zip`;
+  zipPaths(pkgDir, SUPPLIED_RAW, zipFile);
+  const zipMb = statSync(zipFile).size / 1024 / 1024;
+  if (zipMb > MAX_UPLOAD_MB) throw new Error(`支給素材のZIPが ${zipMb.toFixed(1)}MB あり、置き場の上限（${MAX_UPLOAD_MB}MB）をこえます`);
+
+  const { data: rows, error } = await sb.from("task_materials").select("id, kind, title, media_url").eq("task_id", taskId);
+  if (error) throw new Error("materials select: " + error.message);
+  const find = (kind: string, title: string) => (rows ?? []).find((r) => r.kind === kind && r.title === title);
+  const sample = find("sample", "完成見本");
+  const assets = find("source_assets", "支給素材一式（ダウンロード）");
+  if (sample?.media_url !== `${base}/sample.mp4` || assets?.media_url !== `${base}/assets.zip`) {
+    throw new Error(`案件 ${taskId} はカット練習の形（${base}/…）ではありません`);
+  }
+
+  // 答えを先に置くと、素材の差し替え前に検品が新しい答えで古い素材を見ることがあるので、素材 → 答え の順
+  await upload(sb, `${base}/sample.mp4`, `${pkgDir}/完成見本.mp4`, "video/mp4");
+  await upload(sb, `${base}/assets.zip`, zipFile, "application/zip");
+  await upload(sb, `${base}/edit_key.json`, `${pkgDir}/編集ポイント.json`, "application/json");
+
+  const contents: [string, string, string][] = [
+    ["request_doc", "お仕事の依頼書", P.requestDoc],
+    ["script", "台本", P.script],
+    ["revision_note", "納品前チェックリスト", JSON.stringify(P.checklist)],
+  ];
+  for (const [kind, title, content] of contents) {
+    const row = find(kind, title);
+    if (!row) throw new Error(`案件 ${taskId} に「${title}」がありません`);
+    const u = await sb.from("task_materials").update({ content }).eq("id", row.id);
+    if (u.error) throw new Error(`${title} update: ${u.error.message}`);
+  }
+  const tu = await sb.from("tasks").update({ estimated_minutes: P.task.estimated_minutes, summary: P.task.summary }).eq("id", taskId);
+  if (tu.error) throw new Error("tasks update: " + tu.error.message);
+  return { taskId, artifacts: { sample_video: `${base}/sample.mp4`, assets_zip: `${base}/assets.zip` } };
+}

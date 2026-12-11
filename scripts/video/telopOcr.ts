@@ -61,10 +61,10 @@ function isRetryableOcrError(err: unknown): boolean {
   return err instanceof TypeError && /fetch failed/.test(err.message);
 }
 
-async function ocrBatch(images: Buffer[], apiKey: string, model: string): Promise<string[]> {
+async function ocrBatch(images: Buffer[], apiKey: string, model: string, prompt: string = PROMPT): Promise<string[]> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await ocrBatchOnce(images, apiKey, model);
+      return await ocrBatchOnce(images, apiKey, model, prompt);
     } catch (err) {
       if (!isRetryableOcrError(err) || attempt >= OCR_RETRY_LIMIT) throw err;
       const waitMs = OCR_RETRY_BASE_MS * attempt;
@@ -75,13 +75,13 @@ async function ocrBatch(images: Buffer[], apiKey: string, model: string): Promis
   }
 }
 
-async function ocrBatchOnce(images: Buffer[], apiKey: string, model: string): Promise<string[]> {
+async function ocrBatchOnce(images: Buffer[], apiKey: string, model: string, prompt: string): Promise<string[]> {
   const parts: Array<Record<string, unknown>> = [];
   images.forEach((png, i) => {
     parts.push({ text: `画像${i + 1}:` });
     parts.push({ inline_data: { mime_type: "image/png", data: png.toString("base64") } });
   });
-  parts.push({ text: PROMPT });
+  parts.push({ text: prompt });
 
   const res = await fetch(`${API_BASE}/${model}:generateContent`, {
     method: "POST",
@@ -122,13 +122,52 @@ async function ocrBatchOnce(images: Buffer[], apiKey: string, model: string): Pr
  * （「文字なし」と「読めなかった」を混同すると入れ忘れの誤判定になるため）。
  */
 export async function ocrSubtitleStrips(images: Buffer[]): Promise<string[] | null> {
+  return ocrAll(images, PROMPT);
+}
+
+async function ocrAll(images: Buffer[], prompt: string): Promise<string[] | null> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
   const model = process.env.GEMINI_OCR_MODEL || process.env.GEMINI_VIDEO_MODEL || DEFAULT_OCR_MODEL;
   const out: string[] = [];
   for (let i = 0; i < images.length; i += OCR_BATCH_SIZE) {
     const batch = images.slice(i, i + OCR_BATCH_SIZE);
-    out.push(...(await ocrBatch(batch, apiKey, model)));
+    out.push(...(await ocrBatch(batch, apiKey, model, prompt)));
   }
   return out;
+}
+
+/**
+ * 強調テロップを探すときに切り出す高さ（画面の上から何割か）。
+ * 会話の場面の素材は、上のほうには黒板しか無い（話者名のラベルは上から 4割あたりにあるので入れない）
+ */
+const TOP_STRIP_HEIGHT_RATIO = 0.36;
+
+/** 動画の t 秒の画面の上の部分を PNG で返す（強調テロップ用） */
+export function extractTopStrip(file: string, cwd: string, atSec: number): Buffer {
+  const vf = `crop=iw:ih*${TOP_STRIP_HEIGHT_RATIO}:0:0,scale=${STRIP_WIDTH}:-2`;
+  const result = spawnSync(
+    "ffmpeg",
+    ["-v", "error", "-ss", atSec.toFixed(3), "-i", file, "-frames:v", "1", "-vf", vf, "-f", "image2", "-c:v", "png", "-"],
+    { cwd, maxBuffer: 64 * 1024 * 1024 },
+  );
+  if (result.error) throw new Error(`ffmpeg の実行に失敗しました（${file}）: ${result.error.message}`);
+  const png = result.stdout as Buffer;
+  if (!png || png.length === 0) {
+    throw new Error(`${file} の ${atSec.toFixed(1)}秒 の画面を取り出せませんでした: ${(result.stderr as Buffer | undefined)?.toString("utf8").slice(-300)}`);
+  }
+  return png;
+}
+
+const TOP_PROMPT = `これらは動画の画面の上の部分を切り出した画像です。画像は「画像1」「画像2」…の順に並んでいます。
+背景は黒板です。各画像について、黒板の上に重ねて表示された文字（強調テロップ）を、一字一句そのまま書き出してください。
+- 黒板の枠・線・図形は文字ではないので含めない
+- 人物の上にある小さな名前のラベル（例: ハル、ミナ先生）は含めない
+- 文字が無い、または読めないときは空文字 "" にする
+- 推測で補わない。見えている文字だけを書く
+JSON 配列だけを返してください: [{"index": 1, "text": "..."}, ...]`;
+
+/** 画像ごとの、画面の上に出ている文字（順序は入力と同じ）。API キーが無ければ null */
+export async function ocrTopStrips(images: Buffer[]): Promise<string[] | null> {
+  return ocrAll(images, TOP_PROMPT);
 }

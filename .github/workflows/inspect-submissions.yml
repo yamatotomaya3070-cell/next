@@ -10,6 +10,11 @@ on:
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
+    inputs:
+      force:
+        description: "検品待ちが0件でも準備〜検品の手順を全部通す（GitHub 側の動作確認用）"
+        type: boolean
+        default: false
 
 concurrency:
   group: inspect-submissions
@@ -42,7 +47,12 @@ jobs:
             "$NEXT_PUBLIC_SUPABASE_URL/rest/v1/submission_inspections?select=id&or=(status.in.(pending,probing,comparing),and(status.eq.failed,retry_count.lt.3))" \
             | tr -d '\r' | awk -F/ 'tolower($0) ~ /^content-range:/ {print $2}')
           echo "検品待ち: ${range:-0} 件"
-          echo "count=${range:-0}" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.force }}" = "true" ]; then
+            echo "強制実行: 0件でも全部の手順を通します"
+            echo "count=force" >> "$GITHUB_OUTPUT"
+          else
+            echo "count=${range:-0}" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/checkout@v4
         if: steps.pending.outputs.count != '0'

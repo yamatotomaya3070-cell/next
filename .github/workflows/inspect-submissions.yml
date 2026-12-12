@@ -55,7 +55,11 @@ jobs:
 
       - name: ffmpeg を入れる
         if: steps.pending.outputs.count != '0'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+        # ランナーに最初から入っている Microsoft の apt 置き場が 403 を返すことがあり（2026-12-12）、
+        # apt-get update ごと失敗して検品が止まった。ffmpeg には要らないので外してから入れる。
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
       - name: 依存を入れる
         if: steps.pending.outputs.count != '0'

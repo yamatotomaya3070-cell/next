@@ -30,9 +30,10 @@ export function runSoundEffectCheck(input: {
   const hits: SoundEffectHit[] = [];
   readZipEntries(input.assetsZip, (n) => SOUND_EFFECT.test(n)).forEach((e, i) => {
     const name = SOUND_EFFECT.exec(e.name)![2];
-    const file = join(input.workdir, `se_${i}.wav`);
-    writeFileSync(file, e.data);
-    const fp = fingerprint(decodePcmMono8k(file, input.workdir));
+    // ffmpeg は workdir の中で動くので、渡すのは workdir からの相対名（workdir が相対パスでも二重にならない）
+    const fileName = `se_${i}.wav`;
+    writeFileSync(join(input.workdir, fileName), e.data);
+    const fp = fingerprint(decodePcmMono8k(fileName, input.workdir));
     for (const m of findClipInTrack(fp, input.index, { maxMatches: MAX_PER_EFFECT, minScore: MIN_SCORE, minCoverage: 0.3 })) {
       hits.push({ name, atSec: m.startSec });
     }

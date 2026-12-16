@@ -3,9 +3,8 @@
 //   使い方: npx tsx scripts/video/inspect-local.ts <素材フォルダ> <提出動画> [提出のファイル名]
 //   素材フォルダには sample.mp4 / assets.zip / edit_key.json を置く。
 //   結果は標準出力に1行ずつ（項目 / 判定 / 実測）と、JSON を <提出動画>.check.json に保存する。
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { tmpdir } from "node:os";
 import { probeStreams, probeVolumeDb } from "./exec";
 import { runCutPracticeCheck } from "./cutPracticeCheck";
 import { loadEnvLocal } from "./env";
@@ -23,17 +22,20 @@ async function main() {
   loadEnvLocal();
   const [materialDir, submission, nameArg] = process.argv.slice(2);
   if (!materialDir || !submission) throw new Error("使い方: npx tsx scripts/video/inspect-local.ts <素材フォルダ> <提出動画> [提出のファイル名]");
-  const workdir = join(tmpdir(), "kizuna-inspect-local", `${Date.now()}`);
+  // 本番のワーカーと同じく「相対パスの作業フォルダ」に動画を写し、その中の名前で渡す（ffmpeg は作業フォルダの中で動く）
+  const workdir = join("scripts", "output", "inspect-local", `${Date.now()}`);
   mkdirSync(workdir, { recursive: true });
+  copyFileSync(submission, join(workdir, "submission.mp4"));
+  copyFileSync(join(materialDir, "sample.mp4"), join(workdir, "sample.mp4"));
 
-  const probe = probeAll(submission, workdir);
+  const probe = probeAll("submission.mp4", workdir);
   const checks: CheckItem[] = [
     checkFileName(nameArg ?? basename(submission)),
-    ...compareProbeToSample(probe, probeAll(join(materialDir, "sample.mp4"), workdir)),
+    ...compareProbeToSample(probe, probeAll("sample.mp4", workdir)),
   ];
   const result = await runCutPracticeCheck({
     workdir,
-    submissionFile: submission,
+    submissionFile: "submission.mp4",
     assetsZip: readFileSync(join(materialDir, "assets.zip")),
     editKey: JSON.parse(readFileSync(join(materialDir, "edit_key.json"), "utf8")) as EditKey,
   });

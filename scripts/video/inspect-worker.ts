@@ -24,6 +24,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hostname } from "node:os";
 import { loadEnvLocal } from "./env";
+import { exitIfNewerVersion } from "../workerUpdate";
 import { getSupabaseAdmin } from "./supabaseAdmin";
 import { probeStreams, probeVolumeDb } from "./exec";
 import { runStructureCheck } from "./structureCheck";
@@ -417,6 +418,8 @@ async function main() {
         console.error("ポーリング中にエラー:", err instanceof Error ? err.message : err);
       }
       if (shuttingDown) break;
+      // 手が空いたときに、新しい版が出ていれば終わって最新にする（scripts/workerUpdate.ts）
+      exitIfNewerVersion("検品ワーカー");
       await sleep(POLL_INTERVAL_MS);
     }
     return;

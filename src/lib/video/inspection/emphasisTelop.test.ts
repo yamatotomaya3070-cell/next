@@ -20,6 +20,14 @@ describe("groupTelops", () => {
     expect(g.map((t) => t.text)).toEqual(["みんなで損する？", "協力できない"]);
     expect(g[0].endSec).toBe(32);
   });
+  it("一度でも真ん中に出ていれば、そのテロップは真ん中とみなす", () => {
+    const g2 = groupTelops(windows, [
+      { atSec: 30, text: "協力", position: "top" as const },
+      { atSec: 32, text: "協力", position: "middle" as const },
+    ], 2);
+    expect(g2).toHaveLength(1);
+    expect(g2[0].position).toBe("middle");
+  });
 });
 
 describe("checkEmphasisTelops", () => {
@@ -36,10 +44,36 @@ describe("checkEmphasisTelops", () => {
     expect(item.status).toBe("fail");
     expect(item.message).toContain("10文字");
   });
-  it("セリフと関係の無い言葉は、決めきれないので職員確認", () => {
+  it("台本のどこにも無い言葉は差し戻し", () => {
     const item = checkEmphasisTelops(windows, [telop("今日の天気", 30), telop("協力できない", 130, 6)]);
+    expect(item.status).toBe("fail");
+    expect(item.message).toContain("今日の天気");
+  });
+  it("2行のテロップで、1行だけ台本に無い言葉でも差し戻し（2026-12-15「囚人のジレンマ／あいうえお」）", () => {
+    const item = checkEmphasisTelops(windows, [telop("囚人のジレンマ\nあいうえお", 30), telop("協力できない", 130, 6)]);
+    expect(item.status).toBe("fail");
+    expect(item.message).toContain("「あいうえお」");
+    expect(item.message).not.toContain("「囚人のジレンマ」");
+  });
+  it("台本にはあるが、その場面のセリフには無い言葉は、決めきれないので職員確認", () => {
+    const item = checkEmphasisTelops(windows, [telop("協力できない", 30), telop("協力できない", 130, 6)]);
     expect(item.status).toBe("unknown");
-    expect(item.actual).toContain("今日の天気");
+    expect(item.actual).toContain("職員が確認");
+  });
+  it("位置と台本に無い言葉は、まとめて伝える（2026-12-15 の 0:37「囚人のジレンマ／あいうえお」を真ん中に置いた動画）", () => {
+    const item = checkEmphasisTelops(windows, [{ ...telop("囚人のジレンマ\nあいうえお", 30), position: "middle" }, telop("協力できない", 130, 6)]);
+    expect(item.status).toBe("fail");
+    expect(item.message).toContain("画面の上に出してください");
+    expect(item.message).toContain("「あいうえお」");
+  });
+  it("画面の真ん中に出ていれば差し戻し", () => {
+    const item = checkEmphasisTelops(windows, [{ ...telop("みんなで損する？", 30), position: "middle" }, telop("協力できない", 130, 6)]);
+    expect(item.status).toBe("fail");
+    expect(item.message).toContain("画面の上に出してください");
+  });
+  it("台本を渡せば、ほかの場面の言葉も台本の言葉として扱う", () => {
+    const item = checkEmphasisTelops(windows, [telop("長期的な視点", 30), telop("協力できない", 130, 6)], ["何より長期的な視点です", "相手を信じきれないと、協力できない"]);
+    expect(item.message ?? "").not.toContain("台本に無い言葉");
   });
   it("会話の場面が短すぎれば確かめない", () => {
     expect(checkEmphasisTelops([{ scene: 1, startSec: 0, endSec: 10, lines: [] }], []).status).toBe("unknown");

@@ -11,6 +11,11 @@ import type { CheckItem } from "./types";
  *   - 長さ                … 長すぎれば差し戻し、少し長いだけなら職員確認
  *   - 中身（台本と合うか）… 決めきれないので職員確認にとどめる
  * （2026-12-09 の報告: 強調テロップを関係のない言葉・ちがう場所にしても、検品が何も言わなかった）
+ *
+ * 2026-12-15 の報告で、画面の真ん中に置いた「あいうえお」を見逃した（上の 36% しか読んでいなかった）。
+ * 字幕の上までを読み、置いた位置（上か真ん中か）と、台本に無い言葉かどうかも機械で判定する。
+ *   - 位置                … 真ん中に出ていれば差し戻し（依頼は「画面の上」）
+ *   - 台本に無い言葉      … 台本のどこにも無い言葉の行があれば差し戻し
  */
 
 export interface TelopWindow {
@@ -21,10 +26,15 @@ export interface TelopWindow {
   lines: string[];
 }
 
+/** 文字が出ていた位置。top = 画面の上（依頼どおり）、middle = 画面の真ん中あたり */
+export type TelopPosition = "top" | "middle";
+
 export interface TopFrame {
   atSec: number;
-  /** 画面の上に読めた文字（無ければ ""） */
+  /** 字幕より上に重ねて出ていた文字（無ければ ""）。行は改行で区切る */
   text: string;
+  /** 文字の位置（分からなければ省略） */
+  position?: TelopPosition;
 }
 
 export interface EmphasisTelop {
@@ -32,6 +42,7 @@ export interface EmphasisTelop {
   startSec: number;
   endSec: number;
   scene: number;
+  position?: TelopPosition;
 }
 
 /** 依頼書の「30秒に1〜2回」。会話の場面の長さに対して、これより少なければ少なすぎる（1分に1回を下限にする） */
@@ -58,9 +69,9 @@ export function groupTelops(windows: TelopWindow[], frames: TopFrame[], stepSec:
     if (!w) continue;
     const last = out[out.length - 1];
     if (last && norm(last.text) === norm(text) && f.atSec - last.endSec <= stepSec * 1.5) {
-      out[out.length - 1] = { ...last, endSec: f.atSec };
+      out[out.length - 1] = { ...last, endSec: f.atSec, position: last.position === "middle" ? "middle" : (f.position ?? last.position) };
     } else {
-      out.push({ text, startSec: f.atSec, endSec: f.atSec, scene: w.scene });
+      out.push({ text, startSec: f.atSec, endSec: f.atSec, scene: w.scene, position: f.position });
     }
   }
   return out;
@@ -76,10 +87,18 @@ function sharesBigram(telop: string, lines: string[]): boolean {
   return false;
 }
 
-const quote = (t: EmphasisTelop) => `${formatSec(t.startSec)}「${t.text}」`;
+const quote = (t: EmphasisTelop) => `${formatSec(t.startSec)}「${t.text.replace(/\s*\n\s*/g, " ")}」`;
+
+/** 台本のどこにも無い言葉の行（「あいうえお」のような、関係の無い言葉） */
+function offScriptLines(telop: string, script: string[]): string[] {
+  return telop.split(/\n+/).map((l) => l.trim()).filter((l) => norm(l) && !sharesBigram(l, script));
+}
 const listUp = (xs: string[], max = 3) => (xs.length > max ? `${xs.slice(0, max).join("、")} ほか${xs.length - max}件` : xs.join("、"));
 
-export function checkEmphasisTelops(windows: TelopWindow[], telops: EmphasisTelop[]): CheckItem {
+/**
+ * @param script 台本の全部のセリフ（台本に無い言葉を見つけるため）。省略すると、会話の場面のセリフだけを使う
+ */
+export function checkEmphasisTelops(windows: TelopWindow[], telops: EmphasisTelop[], script?: string[]): CheckItem {
   const base = { key: "emphasis_telop", label: "強調テロップ", expected: "会話の場面で、画面の上に 30秒に1〜2回・10文字くらいまで" };
   const totalSec = windows.reduce((n, w) => n + Math.max(0, w.endSec - w.startSec), 0);
   if (totalSec < MIN_WINDOW_TOTAL_SEC) {
@@ -97,13 +116,21 @@ export function checkEmphasisTelops(windows: TelopWindow[], telops: EmphasisTelo
     };
   }
 
+  // 長さ・位置・台本に無い言葉は、まとめて伝える（1つ直して出し直したら別の指摘、とならないように）
+  const allLines = script && script.length ? script : windows.flatMap((w) => w.lines);
   const tooLong = telops.filter((t) => len(t.text) > LENGTH_FAIL);
-  if (tooLong.length) {
+  const misplaced = telops.filter((t) => t.position === "middle");
+  const offScript = telops.flatMap((t) => offScriptLines(t.text, allLines).map((line) => `${formatSec(t.startSec)}「${line}」`));
+  const problems: { actual: string; message: string }[] = [];
+  if (tooLong.length) problems.push({ actual: `長すぎる: ${listUp(tooLong.map(quote))}`, message: `長すぎます（${listUp(tooLong.map(quote))}）。ひと目で読めるよう、10文字くらいまでの短い言葉にしてください。` });
+  if (misplaced.length) problems.push({ actual: `画面の真ん中: ${listUp(misplaced.map(quote))}`, message: `画面の真ん中に出ています（${listUp(misplaced.map(quote))}）。依頼書のとおり、画面の上に出してください。` });
+  if (offScript.length) problems.push({ actual: `台本に無い言葉: ${listUp(offScript)}`, message: `台本に無い言葉があります（${listUp(offScript)}）。大事な数字や結論を、台本の言葉から選んでください。` });
+  if (problems.length) {
     return {
       ...base,
       status: "fail",
-      actual: `${summary} / 長すぎる: ${listUp(tooLong.map(quote))}`,
-      message: `強調テロップが長すぎます（${listUp(tooLong.map(quote))}）。ひと目で読めるよう、10文字くらいまでの短い言葉にしてください。`,
+      actual: [summary, ...problems.map((x) => x.actual)].join(" / "),
+      message: `強調テロップ: ${problems.map((x) => x.message).join(" ")}`,
     };
   }
 

@@ -46,7 +46,8 @@ function figure(id, cx, active, expr, localT) {
   return `${glow}<image href="${art.uri}" xlink:href="${art.uri}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" opacity="${op}" preserveAspectRatio="xMidYMax meet"/>`;
 }
 
-export function buildConversationSVG(scene, t, { includeOverlays = true, includeSection = true } = {}) {
+// includeSubtitle: 話しているセリフの吹き出し（字幕）。素材として配る映像では出さない（編集する人が字幕を入れるので、重なる）
+export function buildConversationSVG(scene, t, { includeOverlays = true, includeSection = true, includeSubtitle = true } = {}) {
   const parts = [];
   parts.push(boardBG('cvbg'));
 
@@ -70,7 +71,7 @@ export function buildConversationSVG(scene, t, { includeOverlays = true, include
     if (scene.telop) parts.push(renderTelop(scene.telop.text, t, scene.telop.at));
     if (includeSection) parts.push(renderSection(scene.section));
     // 字幕は、セリフの頭からそのまま出す（DaVinci の字幕の型と同じ。見本だけに動きを付けない）
-    if (speaking) parts.push(renderSubtitle(speaking.speaker, speaking.text, 1));
+    if (speaking && includeSubtitle) parts.push(renderSubtitle(speaking.speaker, speaking.text, 1));
   }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${parts.join('')}</svg>`;

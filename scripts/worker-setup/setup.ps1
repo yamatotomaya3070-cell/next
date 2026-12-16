@@ -46,8 +46,13 @@ function EnsureTool($cmd, $wingetId, $label) {
 function StopWorker {
   # 動いていれば止める（更新のため）。窓の題名は npm が書き換え、Windows ターミナルでは cmd から読めないので、
   # 題名ではなく「入れた場所のファイルを動かしている cmd / node」を探して止める
-  $procs = @(Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe' OR Name = 'node.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($InstallDir, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
+  # ワーカーは worker-loop.ps1（PowerShell）の中で動き、止まると起動し直すので、その PowerShell も止める
+  # （この setup.ps1 自身も PowerShell なので、worker-loop.ps1 を動かしているものだけ）
+  $procs = @(Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe' OR Name = 'node.exe' OR Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+    Where-Object {
+      $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($InstallDir, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+      ($_.Name -ne 'powershell.exe' -or $_.CommandLine.IndexOf('worker-loop.ps1', [StringComparison]::OrdinalIgnoreCase) -ge 0)
+    })
   foreach ($p in $procs) {
     if (-not (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue)) { continue }   # 先に止めた窓の子だった
     Info "動いているワーカー（PID $($p.ProcessId)）をいったん止めます"

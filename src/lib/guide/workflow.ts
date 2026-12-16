@@ -7,6 +7,7 @@
  * 素材を自動で並べるスクリプトや、用意した字幕の型・書き出しのプリセットは使わない。
  */
 import { getLesson } from "./lessons";
+import { MAC_EXPORT_NOTE } from "./screenNote";
 
 export interface WorkStep {
   id: string;
@@ -123,7 +124,7 @@ export const RAW_WORK_STEPS: WorkStep[] = [
   {
     id: "export",
     title: "書き出す",
-    detail: "依頼書の「納品のしかた」の大きさ・速さ・ファイル名で MP4 にします。1-5 で保存した自分の型（720p_24fps_提出用）を使えます。",
+    detail: `依頼書の「納品のしかた」の大きさ・速さ・ファイル名で MP4 にします。1-5 で保存した自分の型（720p_24fps_提出用）を使えます。${MAC_EXPORT_NOTE}`,
     guide: "dv-export",
   },
   SUBMIT,
@@ -171,7 +172,7 @@ export const ARRANGE_WORK_STEPS: WorkStep[] = [
   {
     id: "export",
     title: "書き出す",
-    detail: "依頼内容に書いてある形式（大きさ・フレームレート・ファイル名）で MP4 ファイルにします。",
+    detail: `依頼内容に書いてある形式（大きさ・フレームレート・ファイル名）で MP4 ファイルにします。${MAC_EXPORT_NOTE}`,
     guide: "dv-export",
   },
   SUBMIT,

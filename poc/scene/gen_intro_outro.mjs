@@ -39,6 +39,9 @@ const ENDING = {
   ],
 };
 // =================================================================================
+// エンディングは支給素材としても配る。吹き出し（セリフの字幕）と場面の名前の札（hook など）を出すと、
+// 編集する人が入れる字幕と重なる（2026-12-15 の報告）。「マネーの学校」の表示だけ残す
+const ENDING_RENDER = { includeSection: false, includeSubtitle: false };
 
 function ff(args) {
   const r = spawnSync('ffmpeg', args, { encoding: 'utf8' });
@@ -141,12 +144,27 @@ async function buildClip({ tag, spec, bgmFile, fadeOut }) {
   const nF = Math.round(total * FPS);
   for (let i = 0; i < nF; i++) {
     const t = i / FPS;
-    const svg = t < spec.logoSec ? logoFrame(t, spec.logoSubtitle) : buildConversationSVG(scene, t - spec.logoSec);
+    const svg = t < spec.logoSec ? logoFrame(t, spec.logoSubtitle) : buildConversationSVG(scene, t - spec.logoSec, ENDING_RENDER);
     await sharp(Buffer.from(svg)).png().toFile(`${WORK}/f_${String(i).padStart(4, '0')}.png`);
   }
 
   // 3) 音声（無音ベース＋セリフ＋BGMバリエーション）を 44100 stereo で組む
+  //    KEEP_AUDIO=1 のときは、今ある同じクリップの音をそのまま使う（絵だけ直すとき。声や BGM を変えない）
   const aWav = `${WORK}/audio.wav`;
+  if (process.env.KEEP_AUDIO === '1' && existsSync(outMp4)) {
+    ff(['-y', '-i', outMp4, '-vn', '-ac', '2', '-ar', '44100', aWav]);
+  } else {
+    buildAudio({ spec, sched, bgmFile, fadeOut, total, aWav });
+  }
+
+  // 4) クリップ化（本編クリップと厳密同一コーデック → concat -c copy 可能）
+  ff(['-y', '-framerate', String(FPS), '-i', `${WORK}/f_%04d.png`, '-i', aWav,
+    '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-crf', '20', '-c:a', 'aac', '-b:a', '160k',
+    '-shortest', '-movflags', '+faststart', outMp4]);
+  console.log(`生成: ${outMp4} (${probe(outMp4).toFixed(1)}s)`);
+}
+
+function buildAudio({ spec, sched, bgmFile, fadeOut, total, aWav }) {
   const inputs = [];
   const fl = [];
   sched.forEach((x, k) => {
@@ -161,12 +179,6 @@ async function buildClip({ tag, spec, bgmFile, fadeOut }) {
   const mixIn = sched.map((_, k) => `[v${k}]`).join('') + '[bg]';
   fl.push(`${mixIn}amix=inputs=${sched.length + 1}:normalize=0,apad,atrim=0:${total.toFixed(2)}[out]`);
   ff(['-y', ...inputs, '-filter_complex', fl.join(';'), '-map', '[out]', '-ac', '2', '-ar', '44100', aWav]);
-
-  // 4) クリップ化（本編クリップと厳密同一コーデック → concat -c copy 可能）
-  ff(['-y', '-framerate', String(FPS), '-i', `${WORK}/f_%04d.png`, '-i', aWav,
-    '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-crf', '20', '-c:a', 'aac', '-b:a', '160k',
-    '-shortest', '-movflags', '+faststart', outMp4]);
-  console.log(`生成: ${outMp4} (${probe(outMp4).toFixed(1)}s)`);
 }
 
 async function main() {

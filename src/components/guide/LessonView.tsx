@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { SCREEN_VERSION_NOTE } from "@/lib/guide/screenNote";
 import Link from "next/link";
 import { LESSON_STAGES, PRACTICE_KITS, neighborLessons, type GuideExample, type Lesson, type LessonImage, type LessonPart, type LessonVideo } from "@/lib/guide/lessons";
 import { getOperation, operationHref, type GuideOperation } from "@/lib/guide/operations";
@@ -203,6 +204,7 @@ export function LessonView({ lesson, basePath, isDone = null }: LessonViewProps)
           )}
         </div>
         {lesson.video && <LessonVideoPlayer video={lesson.video} />}
+        <p className="mt-3 text-[15px] leading-relaxed text-ink-soft">{SCREEN_VERSION_NOTE}</p>
       </header>
 
       {lesson.words && lesson.words.length > 0 && (

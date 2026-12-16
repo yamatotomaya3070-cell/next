@@ -23,6 +23,7 @@ import { decodePcmMono8k } from "./pcm";
 import type { VoiceMatchDetail } from "./structureCheck";
 import { runTelopCheck } from "./telopCheck";
 import { runEmphasisTelopCheck } from "./emphasisTelopCheck";
+import { runSoundEffectCheck } from "./soundEffectCheck";
 import { readZipEntries } from "./unzip";
 
 /** 支給素材ZIP内の録ったままの声（フォルダ名の文字化けに備え、ファイル名だけで判定する） */
@@ -157,5 +158,10 @@ export async function runCutPracticeCheck(input: CutPracticeCheckInput): Promise
   const emphasis = await runEmphasisTelopCheck({ workdir: input.workdir, submissionFile: input.submissionFile, assetsZip: input.assetsZip, lines });
   console.log(`  強調テロップ: ${emphasis.check.actual}`);
 
-  return { checks: [...checkCutPractice({ lines, remnants, levels }), ...telop.checks, emphasis.check], lines, remnants, levels };
+  const found = lines.filter((l) => l.startSec !== null);
+  const bodySec = found.length ? Math.max(...found.map((l) => l.endSec ?? l.startSec! + l.durationSec)) - Math.min(...found.map((l) => l.startSec!)) : 0;
+  const sound = runSoundEffectCheck({ workdir: input.workdir, assetsZip: input.assetsZip, index, telopStarts: emphasis.telops.map((t) => t.startSec), bodySec });
+  console.log(`  効果音: ${sound.check.actual}`);
+
+  return { checks: [...checkCutPractice({ lines, remnants, levels }), ...telop.checks, emphasis.check, sound.check], lines, remnants, levels };
 }

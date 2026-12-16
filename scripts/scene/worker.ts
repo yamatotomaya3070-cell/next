@@ -4,6 +4,7 @@
 //   使い方: npm run scene:worker            （1回だけ全pendingを処理）
 //           npm run scene:worker -- --watch  （常駐してポーリング）
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { exitIfNewerVersion } from "../workerUpdate";
 import { freemem, hostname, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -248,6 +249,8 @@ async function main() {
     return;
   }
   for (;;) {
+    // 手が空いたときに、新しい版が出ていれば終わって最新にする（scripts/workerUpdate.ts）
+    exitIfNewerVersion("案件づくりワーカー");
     await new Promise((r) => setTimeout(r, POLL_MS));
     await drain(client);
   }

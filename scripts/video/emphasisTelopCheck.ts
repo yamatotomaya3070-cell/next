@@ -68,7 +68,7 @@ export async function runEmphasisTelopCheck(input: {
   const images = times.map((t) => extractTopStrip(input.submissionFile, input.workdir, t));
   const texts = await ocrTopStrips(images);
   if (!texts) return unknown("文字認識が使えないため確かめていません");
-  const frames: TopFrame[] = times.map((atSec, i) => ({ atSec, text: texts[i] ?? "" }));
+  const frames: TopFrame[] = times.map((atSec, i) => ({ atSec, text: texts[i]?.text ?? "", position: texts[i]?.position }));
   const telops = groupTelops(windows, frames, TOP_SAMPLE_STEP_SEC);
-  return { check: checkEmphasisTelops(windows, telops), telops };
+  return { check: checkEmphasisTelops(windows, telops, input.lines.map((l) => l.text)), telops };
 }

@@ -33,6 +33,7 @@ import { FeedbackView } from "./FeedbackView";
 import { WorkSteps } from "@/components/work/WorkSteps";
 import { TaskPageRefresher } from "@/components/TaskPageRefresher";
 import { getWorkSteps } from "@/lib/guide/workflow";
+import { SCREEN_VERSION_NOTE } from "@/lib/guide/screenNote";
 import { taskModeOf } from "@/lib/tasks/taskMode";
 import {
   pickChecklistItems,
@@ -207,6 +208,7 @@ export default async function TaskDetailPage({
       icon: "🧭",
       content: (
         <div className="space-y-5">
+          <p className="rounded-xl border border-line bg-page px-4 py-3 text-[15px] leading-relaxed text-ink-soft">{SCREEN_VERSION_NOTE}</p>
           <WorkSteps
             steps={getWorkSteps("/guide", { cutPractice: mode === "cut_practice" })}
             assignmentId={assignment.id}

@@ -55,6 +55,24 @@ describe("checkEmphasisTelops", () => {
     expect(item.message).toContain("「あいうえお」");
     expect(item.message).not.toContain("「囚人のジレンマ」");
   });
+  it("文字認識が1行で返した「囚人のジレンマ あいうえお」でも、台本に無い言葉を差し戻す（2026-12-18 本番で見逃し）", () => {
+    const script = ["囚人のジレンマというのは、みんなが得する道があるのに", "相手を信じきれないと、協力できないということです"];
+    const item = checkEmphasisTelops(windows, [telop("囚人のジレンマ あいうえお", 30), telop("協力できない", 130, 6)], script);
+    expect(item.status).toBe("fail");
+    expect(item.message).toContain("「あいうえお」");
+    expect(item.message).not.toContain("「囚人のジレンマ」");
+  });
+  it("よくある2文字（「いう」など）が台本と重なるだけでは、台本の言葉とみなさない", () => {
+    const script = ["それはどういうことかというと、という話です", "協力できない"];
+    const item = checkEmphasisTelops(windows, [telop("あいうえお", 30), telop("協力できない", 130, 6)], script);
+    expect(item.status).toBe("fail");
+    expect(item.message).toContain("「あいうえお」");
+  });
+  it("台本の言葉を言い換えた問いかけは、台本の言葉とみなす", () => {
+    const script = ["どうして協力できないんでしょう", "相手を信じきれないと、協力できない"];
+    const item = checkEmphasisTelops(windows, [telop("なぜ協力できない？", 30), telop("協力できない", 130, 6)], script);
+    expect(item.message ?? "").not.toContain("台本に無い言葉");
+  });
   it("台本にはあるが、その場面のセリフには無い言葉は、決めきれないので職員確認", () => {
     const item = checkEmphasisTelops(windows, [telop("協力できない", 30), telop("協力できない", 130, 6)]);
     expect(item.status).toBe("unknown");

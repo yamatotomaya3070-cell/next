@@ -89,9 +89,30 @@ function sharesBigram(telop: string, lines: string[]): boolean {
 
 const quote = (t: EmphasisTelop) => `${formatSec(t.startSec)}「${t.text.replace(/\s*\n\s*/g, " ")}」`;
 
-/** 台本のどこにも無い言葉の行（「あいうえお」のような、関係の無い言葉） */
+/** 台本の言葉と重なる文字の割合がこれ未満なら「台本に無い言葉」。
+ * 実データ（囚人のジレンマ 45本）で、台本から作った言い換え（「なぜ協力できない？」0.88 など）は 0.8 以上、
+ * 「あいうえお」「今日の天気」は 0.4。「という」の「いう」のような、よくある2文字だけが重なる言葉を通さないため */
+export const SCRIPT_COVERAGE_MIN = 0.6;
+
+/** 文字のうち、台本に出てくる2文字の並びに含まれる文字の割合 */
+function scriptCoverage(chunk: string, body: string): number {
+  const chars = [...norm(chunk)];
+  if (chars.length < 3) return 1;
+  const hit = new Array<boolean>(chars.length).fill(false);
+  for (let i = 0; i + 1 < chars.length; i++) {
+    if (body.includes(chars[i] + chars[i + 1])) hit[i] = hit[i + 1] = true;
+  }
+  return hit.filter(Boolean).length / chars.length;
+}
+
+/** 台本のどこにも無い言葉のかたまり（「あいうえお」のような、関係の無い言葉）。
+ * 文字認識は2行のテロップを「囚人のジレンマ あいうえお」と1行で返すことがあるので、空白でも区切る（2026-12-18） */
 function offScriptLines(telop: string, script: string[]): string[] {
-  return telop.split(/\n+/).map((l) => l.trim()).filter((l) => norm(l) && !sharesBigram(l, script));
+  const body = norm(script.join(""));
+  return telop
+    .split(/[\s\u3000]+/)
+    .map((l) => l.trim())
+    .filter((l) => norm(l) && scriptCoverage(l, body) < SCRIPT_COVERAGE_MIN);
 }
 const listUp = (xs: string[], max = 3) => (xs.length > max ? `${xs.slice(0, max).join("、")} ほか${xs.length - max}件` : xs.join("、"));
 
